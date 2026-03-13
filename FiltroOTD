@@ -1,0 +1,125 @@
+// ==UserScript==
+// @name         Filtro RD Pro - Monitor Bee (V2.4 - Liberado na Origem)
+// @namespace    http://tampermonkey.net/
+// @version      22.4
+// @description  Status LIBERADO agora integrado ao filtro de ORIGEM
+// @author       Gemini
+// @match        *://monitor.beedelivery.com.br/*
+// @grant        GM_addStyle
+// @run-at       document-idle
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    // Lista de IDs permitidos
+    const idsAlvo = ["3882", "5024", "5328", "4229", "3984", "4303", "5396", "2554", "4118", "3634", "4445", "5512", "3175", "3901", "5106"];
+    let filtroAtivo = null;
+
+    // Interface
+    const container = document.createElement('div');
+    Object.assign(container.style, {
+        position: 'fixed', top: '15px', right: '250px', display: 'flex', gap: '8px', zIndex: '9999',
+        backgroundColor: 'rgba(255,255,255,0.95)', padding: '8px', borderRadius: '30px', boxShadow: '0 4px 15px rgba(0,0,0,0.3)'
+    });
+
+    const criarBtn = (id, texto) => {
+        const btn = document.createElement('button');
+        btn.innerText = texto;
+        Object.assign(btn.style, {
+            padding: '8px 15px', borderRadius: '20px', border: 'none', cursor: 'pointer',
+            fontWeight: 'bold', backgroundColor: '#555', color: 'white', fontSize: '11px', transition: '0.3s'
+        });
+        btn.onclick = () => {
+            filtroAtivo = (filtroAtivo === id) ? null : id;
+            atualizarInterface();
+            aplicarFiltro();
+        };
+        return btn;
+    };
+
+    const btnBusca = criarBtn('buscando', '🔍 BUSCANDO');
+    const btnOrig = criarBtn('origem', '🏠 ORIGEM');
+    const btnDest = criarBtn('destino', '📍 DESTINO');
+    const boxContador = document.createElement('div');
+    Object.assign(boxContador.style, {
+        padding: '8px 15px', background: 'linear-gradient(135deg, #8E2DE2, #4A00E0)',
+        color: 'white', borderRadius: '20px', fontWeight: 'bold', fontSize: '12px'
+    });
+
+    container.append(btnBusca, btnOrig, btnDest, boxContador);
+    document.body.appendChild(container);
+
+    function atualizarInterface() {
+        btnBusca.style.backgroundColor = (filtroAtivo === 'buscando') ? '#2575fc' : '#555';
+        btnOrig.style.backgroundColor = (filtroAtivo === 'origem') ? '#f27121' : '#555';
+        btnDest.style.backgroundColor = (filtroAtivo === 'destino') ? '#e94057' : '#555';
+    }
+
+    function aplicarFiltro() {
+        const linhas = document.querySelectorAll('tr');
+        let alertas = 0;
+
+        linhas.forEach(linha => {
+            const texto = linha.innerText || "";
+            if (texto.includes('Loja') && texto.includes('Status')) return;
+
+            // Blindagem de ID
+            const temId = idsAlvo.some(id => texto.includes(id));
+            if (!temId) {
+                linha.style.display = 'none';
+                return;
+            }
+
+            const txtL = texto.toLowerCase();
+            
+            // --- REGRAS DE STATUS ATUALIZADAS ---
+            const isBuscando = txtL.includes("buscando") || txtL.includes("procurando");
+            const isDestino = txtL.includes("destino"); 
+            
+            // ORIGEM agora inclui explicitamente o "LIBERADO"
+            const isOrigem = (txtL.includes("origem") || 
+                              txtL.includes("coleta") || 
+                              txtL.includes("liberado") || 
+                              txtL.includes("chegou")) && !isDestino;
+
+            let mostrar = false;
+            if (!filtroAtivo) mostrar = true;
+            else if (filtroAtivo === 'buscando' && isBuscando) mostrar = true;
+            else if (filtroAtivo === 'origem' && isOrigem) mostrar = true;
+            else if (filtroAtivo === 'destino' && isDestino) mostrar = true;
+
+            if (mostrar) {
+                linha.style.display = 'table-row';
+                
+                const tempoMatch = texto.match(/(\d+)\s*min/);
+                const minutos = tempoMatch ? parseInt(tempoMatch[1]) : 0;
+                
+                let bg = '#28a745'; // Verde
+                let cl = 'white';
+
+                // Configuração de Alertas
+                const limiteVm = isBuscando ? 3 : 15;
+                const limiteAm = isBuscando ? 2 : 7;
+
+                if (minutos >= limiteVm) { bg = '#dc3545'; alertas++; }
+                else if (minutos >= limiteAm) { bg = '#ffc107'; cl = 'black'; }
+
+                linha.style.setProperty('background-color', bg, 'important');
+                linha.style.setProperty('color', cl, 'important');
+
+                linha.querySelectorAll('td, span, div, b, a').forEach(el => {
+                    el.style.setProperty('color', 'inherit', 'important');
+                    el.style.setProperty('background', 'transparent', 'important');
+                    el.style.setProperty('font-weight', 'bold', 'important');
+                });
+            } else {
+                linha.style.display = 'none';
+            }
+        });
+        boxContador.innerText = "🚨 ALERTAS: " + alertas;
+    }
+
+    // Roda a cada 800ms para manter a tela limpa
+    setInterval(aplicarFiltro, 800);
+})();
